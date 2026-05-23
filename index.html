@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Melbourne Stadium Interactive Dashboard</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        :root {
+            /* Light Theme */
+            --bg-body: #f1f5f9;
+            --bg-panel: rgba(255, 255, 255, 0.85);
+            --bg-element: #ffffff;
+            --text-main: #0f172a;
+            --text-sub: #64748b;
+            --border: rgba(226, 232, 240, 0.8);
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --accent: #f59e0b;
+            --success: #10b981;
+            --danger: #ef4444;
+            --shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            --glass-blur: blur(16px);
+            --chart-bar-bg: #e2e8f0;
+            --scrollbar-bg: #f1f5f9;
+            --scrollbar-thumb: #cbd5e1;
+        }
+
+        [data-theme="dark"] {
+            /* Dark Theme */
+            --bg-body: #020617;
+            --bg-panel: rgba(15, 23, 42, 0.85);
+            --bg-element: #1e293b;
+            --text-main: #f8fafc;
+            --text-sub: #94a3b8;
+            --border: rgba(51, 65, 85, 0.8);
+            --primary: #3b82f6;
+            --primary-hover: #60a5fa;
+            --accent: #fbbf24;
+            --success: #34d399;
+            --danger: #f87171;
+            --shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+            --chart-bar-bg: #334155;
+            --scrollbar-bg: #0f172a;
+            --scrollbar-thumb: #475569;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            overflow: hidden; /* Prevent body scroll */
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        /* Layout */
+        .app-container {
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+            position: relative;
+        }
+
+        /* Map Container */
+        #map {
+            flex-grow: 1;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* Sidebar Overlay */
+        .sidebar {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            bottom: 20px;
+            width: 400px;
+            background: var(--bg-panel);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            box-shadow: var(--shadow);
+            transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), background 0.3s, border-color 0.3s;
+            overflow: hidden;
+        }
+
+        /* Sidebar Toggle Behavior */
+        .sidebar.collapsed {
+            transform: translateX(calc(-100% - 40px));
+        }
+
+        .sidebar-toggle {
+            position: absolute;
+            top: 40px;
+            left: 440px; /* sidebar width + margin + padding */
+            z-index: 1000;
+            background: var(--bg-element);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: var(--shadow);
+            transition: left 0.4s cubic-bezier(0.4, 0, 0.2, 1), transform 0.3s, background 0.3s;
+        }
+        .sidebar-toggle:hover {
+            transform: scale(1.05);
+            color: var(--primary);
+        }
+        .sidebar.collapsed ~ .sidebar-toggle {
+            left: 20px;
+        }
+
+        /* Sidebar Header */
+        .sidebar-header {
+            padding: 24px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.02em;
+        }
+
+        /* Theme Toggle */
+        .theme-toggle {
+            background: none;
+            border: none;
+            color: var(--text-sub);
+            cursor: pointer;
+            font-size: 1.2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 8px;
+            border-radius: 50%;
+            transition: color 0.2s, background 0.2s;
+        }
+        .theme-toggle:hover {
+            color: var(--primary);
+            background: rgba(128, 128, 128, 0.1);
+        }
+
+        /* Search Bar */
+        .search-container {
+            position: relative;
+            width: 100%;
+        }
+        .search-input {
+            width: 100%;
+            padding: 12px 16px 12px 40px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            background: var(--bg-element);
+            color: var(--text-main);
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .search-input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+        .search-icon {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-sub);
+            pointer-events: none;
+        }
+
+        /* Sidebar Content Area (Scrollable) */
+        .sidebar-content {
+            flex-grow: 1;
+            overflow-y: auto;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+        
+        /* Custom Scrollbar */
+        .sidebar-content::-webkit-scrollbar {
+            width: 6px;
+        }
+        .sidebar-content::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .sidebar-content::-webkit-scrollbar-thumb {
+            background: var(--scrollbar-thumb);
+            border-radius: 10px;
+        }
+
+        /* Mini Dashboard Cards */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        .stat-card {
+            background: var(--bg-element);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow);
+            border-color: var(--primary);
+        }
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--primary);
+        }
+        .stat-label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: var(--text-sub);
+            letter-spacing: 0.05em;
+        }
+
+        /* Bar Chart */
+        .chart-container {
+            background: var(--bg-element);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px;
+        }
+        .chart-title {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-main);
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .chart-title::before {
+            content: '';
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent);
+        }
+        .bars {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .bar-wrapper {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .bar-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.75rem;
+            color: var(--text-sub);
+        }
+        .bar-label-name {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 70%;
+        }
+        .bar-label-value {
+            font-weight: 600;
+            color: var(--text-main);
+        }
+        .bar-track {
+            height: 8px;
+            background: var(--chart-bar-bg);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), var(--primary-hover));
+            border-radius: 4px;
+            transition: width 1s ease-out;
+        }
+
+        /* Stadium List */
+        .stadium-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .list-header {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-sub);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 4px;
+        }
+        .stadium-item {
+            background: var(--bg-element);
+            border: 1px solid var(--border);
+            padding: 12px 16px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            position: relative;
+            overflow: hidden;
+        }
+        .stadium-item:hover {
+            border-color: var(--primary);
+            transform: translateX(4px);
+        }
+        .stadium-item.highlight::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 4px;
+            background: var(--accent);
+        }
+        .stadium-name {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: var(--text-main);
+        }
+        .stadium-meta {
+            font-size: 0.8rem;
+            color: var(--text-sub);
+            display: flex;
+            gap: 12px;
+        }
+
+        /* Badge */
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .badge.football { background: rgba(59, 130, 246, 0.15); color: #3b82f6; }
+        .badge.cricket { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+        .badge.multi { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
+        
+        [data-theme="light"] .badge.football { color: #2563eb; }
+        [data-theme="light"] .badge.cricket { color: #059669; }
+        [data-theme="light"] .badge.multi { color: #d97706; }
+
+        /* Map Controls */
+        .map-controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .control-btn {
+            background: var(--bg-panel);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: var(--shadow);
+            transition: all 0.2s;
+        }
+        .control-btn:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+        .control-btn.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+
+        /* Radius Tool Overlay */
+        .radius-panel {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: var(--bg-panel);
+            backdrop-filter: var(--glass-blur);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px;
+            z-index: 1000;
+            width: 280px;
+            box-shadow: var(--shadow);
+            display: none;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .radius-panel.show {
+            display: flex;
+        }
+        .radius-panel label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-main);
+        }
+        .range-slider {
+            width: 100%;
+            accent-color: var(--primary);
+        }
+
+        /* Modal Details */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(4px);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .modal-overlay.show {
+            display: flex;
+            opacity: 1;
+        }
+        .modal-content {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 32px;
+            width: 90%;
+            max-width: 500px;
+            box-shadow: var(--shadow);
+            transform: translateY(20px);
+            transition: transform 0.3s;
+            position: relative;
+        }
+        .modal-overlay.show .modal-content {
+            transform: translateY(0);
+        }
+        .modal-close {
+            position: absolute;
+            top: 24px;
+            right: 24px;
+            background: var(--bg-element);
+            border: 1px solid var(--border);
+            color: var(--text-sub);
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .modal-close:hover {
+            color: var(--danger);
+            border-color: var(--danger);
+        }
+        .modal-header {
+            margin-bottom: 24px;
+        }
+        .modal-title {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--text-main);
+            margin-bottom: 8px;
+        }
+        .modal-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .detail-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .detail-label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-sub);
+            text-transform: uppercase;
+        }
+        .detail-val {
+            font-size: 0.95rem;
+            font-weight: 500;
+            color: var(--text-main);
+        }
+        .modal-action {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            padding: 12px;
+            background: var(--primary);
+            color: white;
+            text-decoration: none;
+            border-radius: 12px;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+        .modal-action:hover {
+            background: var(--primary-hover);
+        }
+
+        /* Leaflet popup customization */
+        .leaflet-popup-content-wrapper {
+            background: var(--bg-element);
+            color: var(--text-main);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            box-shadow: var(--shadow);
+        }
+        .leaflet-popup-tip {
+            background: var(--bg-element);
+        }
+        
+        /* Legend */
+        .legend-panel {
+            position: absolute;
+            bottom: 20px;
+            left: 440px;
+            background: var(--bg-panel);
+            backdrop-filter: var(--glass-blur);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            transition: left 0.4s;
+        }
+        .sidebar.collapsed ~ .legend-panel {
+            left: 20px;
+        }
+        .legend-title {
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-sub);
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+            color: var(--text-main);
+        }
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <!-- Map Container -->
+    <div id="map"></div>
+
+    <!-- Sidebar -->
+    <div class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div class="header-top">
+                <h1>Melbourne Stadiums</h1>
+                <button class="theme-toggle" id="themeToggle" title="Toggle Theme">
+                    <!-- Icon SVG Moon/Sun populated by JS -->
+                </button>
+            </div>
+            <div class="search-container">
+                <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <input type="text" class="search-input" id="searchInput" placeholder="Search stadiums by name or type...">
+            </div>
+        </div>
+
+        <div class="sidebar-content">
+            <!-- Mini Dashboard Widgets -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <span class="stat-label">Total Stadiums</span>
+                    <span class="stat-value" id="totalStadiums">0</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Avg Capacity</span>
+                    <span class="stat-value" id="avgCapacity">0</span>
+                </div>
+            </div>
+
+            <!-- Capacity Bar Chart -->
+            <div class="chart-container">
+                <div class="chart-title">Top 5 by Capacity</div>
+                <div class="bars" id="chartBars">
+                    <!-- Bars injected by JS -->
+                </div>
+            </div>
+
+            <!-- Stadium List -->
+            <div class="stadium-list-container">
+                <div class="list-header">Stadium Directory</div>
+                <div class="stadium-list" id="stadiumList">
+                    <!-- List items injected by JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sidebar Toggle -->
+    <button class="sidebar-toggle" id="sidebarToggle" title="Toggle Sidebar">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+    </button>
+
+    <!-- Map Controls (Right Side) -->
+    <div class="map-controls">
+        <button class="control-btn" id="layerToggle" title="Toggle Satellite View">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
+        </button>
+        <button class="control-btn" id="radiusToggle" title="Radius Tool">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="2"></circle></svg>
+        </button>
+    </div>
+
+    <!-- Radius Panel -->
+    <div class="radius-panel" id="radiusPanel">
+        <label for="radiusSlider">Radius: <span id="radiusVal">5</span> km</label>
+        <input type="range" id="radiusSlider" class="range-slider" min="1" max="20" value="5" step="1">
+        <p style="font-size:0.75rem; color:var(--text-sub);">Click on the map to set center point.</p>
+    </div>
+    
+    <!-- Legend -->
+    <div class="legend-panel">
+        <div class="legend-title">Stadium Types</div>
+        <div class="legend-item">
+            <div class="legend-color" style="background:#3b82f6;"></div> Football
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background:#10b981;"></div> Cricket
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background:#f59e0b;"></div> Multi-purpose
+        </div>
+    </div>
+
+    <!-- Details Modal -->
+    <div class="modal-overlay" id="modal">
+        <div class="modal-content">
+            <button class="modal-close" id="modalClose">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+            <div class="modal-header">
+                <span class="badge" id="modalBadge">Type</span>
+                <h2 class="modal-title" id="modalTitle">Stadium Name</h2>
+            </div>
+            <div class="modal-grid">
+                <div class="detail-item">
+                    <span class="detail-label">Capacity</span>
+                    <span class="detail-val" id="modalCapacity">0</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Year Built</span>
+                    <span class="detail-val" id="modalYear">YYYY</span>
+                </div>
+                <div class="detail-item" style="grid-column: span 2;">
+                    <span class="detail-label">Address</span>
+                    <span class="detail-val" id="modalAddress">Address Details</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Rank</span>
+                    <span class="detail-val" id="modalRank">#0</span>
+                </div>
+            </div>
+            <a href="#" class="modal-action" id="modalLink" target="_blank" rel="noopener">
+                Visit Website
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+            </a>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --------------------------------------------------------
+    // 1. DATA PREPARATION
+    // --------------------------------------------------------
+    
+    // Raw GeoJSON Data embedded directly
+    const rawGeoJSON = {"type": "FeatureCollection","features": [{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.1610375,-37.8919809],[145.1610429,-37.8920788],[145.1611395,-37.892073],[145.1611408,-37.8920941],[145.1612635,-37.8920825],[145.1612555,-37.8920105],[145.1612555,-37.8919364],[145.1612649,-37.8918576],[145.1612816,-37.8917851],[145.1611616,-37.8917655],[145.1611515,-37.891801],[145.1610701,-37.8917898],[145.1610476,-37.8918841],[145.1610375,-37.8919809]]]}, "properties": {"osm_id": 28224824, "osm_type": "ways_poly", "leisure": "stadium", "name": null, "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.2675952,-37.8100234],[145.267844,-37.8100535],[145.2678551,-37.8099947],[145.2678606,-37.8099653],[145.2678349,-37.809962],[145.2678887,-37.8096802],[145.2676939,-37.809657],[145.2676401,-37.8099388],[145.267612,-37.8099352],[145.2676062,-37.8099656],[145.2675952,-37.8100234]]]}, "properties": {"osm_id": 386580825, "osm_type": "ways_poly", "leisure": "stadium", "name": "John Frost Stadium", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9461223,-37.8164681],[144.9462242,-37.8164935],[144.9461813,-37.8166291],[144.9462122,-37.8167647],[144.9463262,-37.8170253],[144.9464375,-37.81718],[144.9466118,-37.8172764],[144.9465367,-37.8173665],[144.9468837,-37.8175486],[144.9471161,-37.8176705],[144.9473347,-37.8177828],[144.9473387,-37.8177722],[144.9473709,-37.8177881],[144.9474339,-37.8176674],[144.9475265,-37.817679],[144.9476289,-37.8176808],[144.9477102,-37.8176822],[144.9478818,-37.8176642],[144.9480945,-37.8176083],[144.9482077,-37.8175667],[144.9483512,-37.8174925],[144.9484472,-37.8174221],[144.948484,-37.8173951],[144.9485551,-37.8173315],[144.9487133,-37.8174089],[144.9488407,-37.8170592],[144.9488597,-37.8170071],[144.9490111,-37.816591],[144.9489132,-37.8165645],[144.9489145,-37.8166026],[144.948826,-37.8165973],[144.9488171,-37.8164761],[144.9487884,-37.8163494],[144.9487415,-37.8162138],[144.9486785,-37.8160867],[144.9485899,-37.8159733],[144.9484907,-37.8158589],[144.9486101,-37.8157466],[144.9482045,-37.8154837],[144.9480414,-37.8153779],[144.9477813,-37.8152783],[144.9476968,-37.8154616],[144.947619,-37.8154468],[144.9474446,-37.8154362],[144.9472596,-37.8154552],[144.9471795,-37.8154754],[144.9470919,-37.8154976],[144.946927,-37.8155506],[144.9467862,-37.81563],[144.9466588,-37.8157201],[144.9466279,-37.8157529],[144.9464402,-37.8156587],[144.9463342,-37.8158557],[144.9462806,-37.8159966],[144.9462592,-37.8160554],[144.9462216,-37.8161587],[144.9462336,-37.8163462],[144.9461223,-37.8164681]]]}, "properties": {"osm_id": 22971441, "osm_type": "ways_poly", "leisure": "stadium", "name": "Marvel Stadium", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9769458,-37.8212749],[144.9770045,-37.8213195],[144.977017,-37.8213291],[144.9769871,-37.8213547],[144.97702,-37.8213794],[144.9770503,-37.8213544],[144.9777464,-37.8218837],[144.977863,-37.8217882],[144.9778699,-37.8218354],[144.9779487,-37.821828],[144.9779363,-37.8217754],[144.9779324,-37.8217389],[144.9779324,-37.821678],[144.9779458,-37.8216064],[144.9779585,-37.8215333],[144.9779713,-37.8214608],[144.9779853,-37.8213887],[144.9780102,-37.8213072],[144.9780544,-37.821232],[144.9781181,-37.8211636],[144.9781932,-37.821108],[144.9782837,-37.8210635],[144.9783837,-37.8210354],[144.9784257,-37.821025],[144.978495,-37.8208831],[144.9785425,-37.8207859],[144.9785584,-37.8207534],[144.9777212,-37.8204678],[144.9776923,-37.8204579],[144.9773811,-37.8203518],[144.9773681,-37.8203782],[144.9773581,-37.8203986],[144.9773033,-37.82051],[144.9772826,-37.8206118],[144.9772144,-37.8209829],[144.9772015,-37.821059],[144.9769458,-37.8212749]]]}, "properties": {"osm_id": 126844336, "osm_type": "ways_poly", "leisure": "stadium", "name": "Margaret Court Arena", "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9779324,-37.8217389],[144.9779363,-37.8217754],[144.9779487,-37.821828],[144.97798,-37.8219237],[144.9780343,-37.8219947],[144.9781067,-37.8220556],[144.9781872,-37.8221043],[144.978328,-37.8221438],[144.9783877,-37.822161],[144.9784874,-37.8221722],[144.9785721,-37.8221817],[144.9786566,-37.8221851],[144.9787786,-37.8221732],[144.9788779,-37.8221435],[144.978967,-37.8221022],[144.9790495,-37.822044],[144.9791079,-37.8219772],[144.9791521,-37.821902],[144.9791617,-37.8218736],[144.9791776,-37.8218215],[144.979191,-37.8217484],[144.9792031,-37.8216764],[144.9792165,-37.8216043],[144.9792292,-37.8215318],[144.9792324,-37.8214888],[144.9792346,-37.8214475],[144.9792178,-37.8213665],[144.9791823,-37.8212881],[144.9791286,-37.8212161],[144.9790576,-37.8211546],[144.9789737,-37.8211043],[144.9788805,-37.8210688],[144.9788404,-37.821059],[144.9785392,-37.8210233],[144.9784741,-37.8210199],[144.9784257,-37.821025],[144.9783837,-37.8210354],[144.9782837,-37.8210635],[144.9781932,-37.821108],[144.9781181,-37.8211636],[144.9780544,-37.821232],[144.9780102,-37.8213072],[144.9779853,-37.8213887],[144.9779713,-37.8214608],[144.9779585,-37.8215333],[144.9779458,-37.8216064],[144.9779324,-37.821678],[144.9779324,-37.8217389]]]}, "properties": {"osm_id": 45738964, "osm_type": "ways_poly", "leisure": "stadium", "name": "Rod Laver Arena", "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.1113906,-37.7127219],[145.1114123,-37.7127767],[145.1118601,-37.7126688],[145.1118407,-37.7126192],[145.1119056,-37.7126021],[145.1117779,-37.7123077],[145.1113906,-37.7124035],[145.1114837,-37.7126517],[145.111408,-37.7126757],[145.1114253,-37.7127099],[145.1113906,-37.7127219]]]}, "properties": {"osm_id": 1316355332, "osm_type": "ways_poly", "leisure": "stadium", "name": null, "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9047818,-37.789211],[144.9049597,-37.7894012],[144.9050686,-37.7895493],[144.9051339,-37.7895162],[144.9051965,-37.7895953],[144.9052134,-37.7896179],[144.9052559,-37.7896755],[144.9057907,-37.7894209],[144.9058632,-37.7895051],[144.9069057,-37.7889993],[144.9066341,-37.7886475],[144.9068062,-37.7886532],[144.9069372,-37.788924],[144.9077838,-37.7886562],[144.9079087,-37.7886131],[144.9078286,-37.7884102],[144.907819,-37.7883858],[144.9077549,-37.788406],[144.9076486,-37.7881386],[144.9074535,-37.7881915],[144.9069657,-37.7883238],[144.9064985,-37.7884506],[144.9064212,-37.7883827],[144.9059063,-37.7885998],[144.9058307,-37.7884899],[144.9054449,-37.7886627],[144.9055887,-37.7888101],[144.9047818,-37.789211]]]}, "properties": {"osm_id": 25759724, "osm_type": "ways_poly", "leisure": "stadium", "name": "Flemington Grandstand", "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.3204527,-38.0169849],[145.3207395,-38.0169877],[145.3212018,-38.0169922],[145.3212038,-38.0168623],[145.3213666,-38.0168639],[145.3213681,-38.0167638],[145.3215046,-38.0167652],[145.3215089,-38.0164928],[145.3204606,-38.0164826],[145.3204589,-38.0165928],[145.3204527,-38.0169849]]]}, "properties": {"osm_id": 331159450, "osm_type": "ways_poly", "leisure": "stadium", "name": "Timbarra Community Stadium", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9809162,-37.8198354],[144.9809584,-37.8198472],[144.9810072,-37.8198592],[144.9810703,-37.8198822],[144.9812137,-37.8199344],[144.9813425,-37.8200044],[144.9814508,-37.8200786],[144.9815597,-37.8202067],[144.9818373,-37.8204721],[144.9818467,-37.8204811],[144.9821901,-37.820747],[144.9823617,-37.8208667],[144.9825937,-37.8210055],[144.9827909,-37.8211104],[144.9830142,-37.8212476],[144.983273,-37.821327],[144.9832705,-37.8213065],[144.9832451,-37.8212665],[144.9832656,-37.8212576],[144.9832812,-37.821318],[144.9833751,-37.8213295],[144.9834676,-37.8213408],[144.983496,-37.8213033],[144.9835097,-37.8212852],[144.9835621,-37.8212735],[144.9837377,-37.8212343],[144.9837404,-37.8212555],[144.9839138,-37.8212208],[144.984006,-37.8212004],[144.9840542,-37.8211898],[144.9841856,-37.8211496],[144.9841749,-37.8211316],[144.9843399,-37.8210659],[144.9845129,-37.8209822],[144.9846952,-37.8208646],[144.9848213,-37.8207565],[144.9848428,-37.8207703],[144.9848817,-37.8207322],[144.9849092,-37.8207002],[144.984965,-37.8206353],[144.9850238,-37.8205669],[144.984997,-37.8205542],[144.9850547,-37.8204694],[144.985119,-37.8203487],[144.9851673,-37.8202215],[144.9853076,-37.8202439],[144.9854396,-37.820265],[144.9854686,-37.8202524],[144.9854959,-37.8202406],[144.9853336,-37.819997],[144.9853188,-37.8199784],[144.9853014,-37.8198836],[144.9852907,-37.8198041],[144.9852559,-37.8196929],[144.9852035,-37.8195001],[144.9852421,-37.8193086],[144.9851526,-37.819338],[144.9850962,-37.8191823],[144.9851874,-37.8190467],[144.985083,-37.8190015],[144.9850193,-37.8189739],[144.9848401,-37.8188962],[144.9848736,-37.8188613],[144.9844226,-37.8186703],[144.9843277,-37.818628],[144.9840998,-37.8185265],[144.984077,-37.8185805],[144.983051,-37.8185201],[144.9830401,-37.8185197],[144.9829183,-37.8185148],[144.9827401,-37.8185829],[144.9823815,-37.8187034],[144.9821418,-37.8187839],[144.9821646,-37.8188221],[144.9821163,-37.8188454],[144.9818722,-37.818821],[144.9818575,-37.8188549],[144.9818213,-37.8188803],[144.9818024,-37.8188896],[144.981781,-37.8188989],[144.9817559,-37.8189528],[144.9817384,-37.818997],[144.9816938,-37.8191001],[144.9816789,-37.8191346],[144.9814256,-37.8197639],[144.9810997,-37.8196813],[144.9810554,-37.8198073],[144.9810292,-37.8198],[144.9809915,-37.8197894],[144.9809864,-37.819788],[144.9809488,-37.8197764],[144.9809341,-37.8197721],[144.9809162,-37.8198354]]]}, "properties": {"osm_id": 210337258, "osm_type": "ways_poly", "leisure": "stadium", "name": "Melbourne Cricket Ground", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.8866392,-37.6942138],[144.8871839,-37.6942675],[144.8872181,-37.6940735],[144.8879042,-37.694135],[144.887961,-37.6937758],[144.8876176,-37.6937468],[144.8876409,-37.6935832],[144.8872975,-37.6935463],[144.8867374,-37.6934882],[144.8866392,-37.6942138]]]}, "properties": {"osm_id": 38742833, "osm_type": "ways_poly", "leisure": "stadium", "name": "Gladstone Park Tennis Club", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.0314706,-37.8382098],[145.0314912,-37.8383304],[145.0315045,-37.8383578],[145.0315839,-37.838456],[145.0316094,-37.8384759],[145.0317505,-37.8385317],[145.032019,-37.8385639],[145.0321836,-37.8385374],[145.0321218,-37.8384364],[145.0320201,-37.8384615],[145.0318002,-37.8384403],[145.0316983,-37.8384033],[145.0316755,-37.8383895],[145.0316191,-37.8383122],[145.0316057,-37.8382264],[145.0316084,-37.8382042],[145.031654,-37.8381237],[145.0317358,-37.8380633],[145.0317626,-37.8380548],[145.0318686,-37.8380389],[145.0320912,-37.8380644],[145.0321891,-37.8381014],[145.03237,-37.8379638],[145.0323738,-37.8379573],[145.0323736,-37.8379491],[145.0323661,-37.8379431],[145.0323573,-37.8379388],[145.0321592,-37.8378592],[145.0318643,-37.8378269],[145.0316458,-37.837859],[145.0316381,-37.8378628],[145.0316321,-37.8378679],[145.0316306,-37.8378754],[145.0316322,-37.8378829],[145.0316805,-37.8379593],[145.0316672,-37.8379635],[145.0315457,-37.8380515],[145.031474,-37.8381833],[145.0314706,-37.8382098]]]}, "properties": {"osm_id": 38939485, "osm_type": "ways_poly", "leisure": "stadium", "name": "Kooyong Stadium", "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9812179,-37.8230182],[144.9812704,-37.8230241],[144.9812607,-37.8230787],[144.981258,-37.8231274],[144.9812741,-37.8231782],[144.9813116,-37.8232259],[144.9813653,-37.8232609],[144.9814203,-37.8232799],[144.981471,-37.8232867],[144.9814497,-37.8234075],[144.9814343,-37.8234949],[144.9817582,-37.8235306],[144.982078,-37.8235658],[144.9820918,-37.8234878],[144.9821148,-37.8233571],[144.9821834,-37.8233689],[144.9822397,-37.8233657],[144.9822866,-37.823352],[144.9823523,-37.8233191],[144.9823872,-37.8232831],[144.98241,-37.8232333],[144.9824225,-37.8231493],[144.9824744,-37.8231549],[144.982489,-37.8230712],[144.9825173,-37.8229085],[144.9825495,-37.8227242],[144.9825669,-37.8226242],[144.98252,-37.822619],[144.9825307,-37.8225617],[144.9825361,-37.8225331],[144.9825307,-37.8224907],[144.9825119,-37.8224547],[144.9824797,-37.8224155],[144.9824368,-37.8223858],[144.9823738,-37.8223625],[144.9823111,-37.8223536],[144.9823162,-37.8223276],[144.9822768,-37.8223228],[144.9823151,-37.8221272],[144.9817288,-37.8220556],[144.9816892,-37.8222579],[144.9816605,-37.8222544],[144.9816549,-37.8222832],[144.9816066,-37.8222735],[144.9815544,-37.8222757],[144.9814981,-37.8222895],[144.9814404,-37.8223213],[144.9813961,-37.8223604],[144.981372,-37.8224208],[144.9813551,-37.8224888],[144.9813142,-37.8224842],[144.9812953,-37.822589],[144.981268,-37.8227406],[144.9812399,-37.822896],[144.9812179,-37.8230182]]]}, "properties": {"osm_id": 7243452, "osm_type": "ways_poly", "leisure": "stadium", "name": "John Cain Arena", "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.4518768,-38.0662523],[145.4518854,-38.0663141],[145.4518945,-38.0663467],[145.4519117,-38.0663949],[145.451939,-38.0664411],[145.4519687,-38.0664781],[145.452008,-38.0665177],[145.4520706,-38.0665587],[145.4521391,-38.0665891],[145.4522081,-38.0666058],[145.4522823,-38.0666157],[145.4523547,-38.0666144],[145.4524186,-38.0666052],[145.4524833,-38.0665847],[145.4525444,-38.066558],[145.4525957,-38.0665266],[145.4526403,-38.0664891],[145.4526793,-38.0664422],[145.4527094,-38.0663904],[145.4527235,-38.06634],[145.4527119,-38.0663375],[145.4527169,-38.066283],[145.452711,-38.0662254],[145.4527074,-38.0662141],[145.4526784,-38.0661273],[145.4526319,-38.0660565],[145.4525516,-38.065965],[145.4523971,-38.065895],[145.4522509,-38.0658744],[145.4521195,-38.0659071],[145.4519947,-38.0659832],[145.4519263,-38.0660604],[145.4518893,-38.0661399],[145.4518768,-38.0662523]]]}, "properties": {"osm_id": 54781853, "osm_type": "ways_poly", "leisure": "stadium", "name": null, "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.982747,-37.8252403],[144.9827537,-37.8252847],[144.9827738,-37.8253292],[144.9828141,-37.8253674],[144.9827765,-37.8254076],[144.9827618,-37.8254532],[144.9827658,-37.8254945],[144.9827832,-37.8255347],[144.9828168,-37.825575],[144.9828463,-37.8256015],[144.9828516,-37.8256142],[144.9828436,-37.8256672],[144.9828503,-37.8257254],[144.9828691,-37.825771],[144.9829053,-37.8258144],[144.9829349,-37.8258378],[144.9829562,-37.8258547],[144.9830206,-37.8258833],[144.9830796,-37.8259002],[144.9831587,-37.8259066],[144.9831829,-37.8259394],[144.9832258,-37.8259775],[144.9832781,-37.8259987],[144.9833304,-37.8260072],[144.9833948,-37.8259945],[144.9834431,-37.8259786],[144.9834833,-37.8260104],[144.983526,-37.8260405],[144.9835839,-37.8260506],[144.9836308,-37.8260517],[144.9836938,-37.8260294],[144.9837421,-37.8260104],[144.9837891,-37.8260358],[144.9838373,-37.8260549],[144.9838963,-37.8260612],[144.9839419,-37.8260559],[144.9839969,-37.8260305],[144.9840372,-37.8259977],[144.9841149,-37.8260072],[144.984178,-37.826004],[144.9842477,-37.8259892],[144.9843094,-37.8259648],[144.9843553,-37.8259331],[144.9843631,-37.8259277],[144.9843895,-37.8258956],[144.9843952,-37.8258886],[144.9844247,-37.8258356],[144.9844382,-37.825772],[144.9844918,-37.8257466],[144.9845267,-37.8257212],[144.9845548,-37.8256873],[144.9845656,-37.8256481],[144.9845723,-37.8256025],[144.9845562,-37.8255496],[144.9846044,-37.8255178],[144.9846326,-37.8254892],[144.9846594,-37.82545],[144.9846648,-37.8254119],[144.9846581,-37.8253631],[144.9846313,-37.8253186],[144.9846769,-37.8252879],[144.9846997,-37.8252508],[144.9847198,-37.8252138],[144.9847198,-37.8251693],[144.9847037,-37.8251248],[144.9846742,-37.8250845],[144.9847144,-37.8250496],[144.9847345,-37.8250104],[144.9847412,-37.8249701],[144.9847345,-37.8249256],[144.9847117,-37.8248801],[144.9846728,-37.8248441],[144.9847037,-37.8248038],[144.9847158,-37.8247614],[144.9847144,-37.8247138],[144.9847078,-37.8246995],[144.9846885,-37.8246603],[144.9846648,-37.8246322],[144.9846313,-37.8246047],[144.984638,-37.8245718],[144.984639,-37.8245566],[144.9846407,-37.8245316],[144.9846353,-37.8244871],[144.9846125,-37.8244341],[144.9845817,-37.8243928],[144.9845334,-37.8243547],[144.9844744,-37.824325],[144.9844019,-37.8243049],[144.9843242,-37.8242964],[144.984296,-37.8242614],[144.9842558,-37.8242297],[144.9842075,-37.8242095],[144.9841512,-37.8242032],[144.9840935,-37.8242064],[144.9840358,-37.8242254],[144.9840063,-37.8241958],[144.9839647,-37.8241714],[144.9839057,-37.8241555],[144.9838507,-37.8241587],[144.9837984,-37.8241714],[144.9837448,-37.8241979],[144.9837005,-37.8241693],[144.9836509,-37.8241513],[144.9835879,-37.824146],[144.9835369,-37.8241544],[144.9834833,-37.8241756],[144.9834431,-37.8242053],[144.98338,-37.8241947],[144.9832969,-37.8242],[144.9832312,-37.8242138],[144.9831735,-37.8242403],[144.9831252,-37.8242741],[144.983089,-37.8243208],[144.9830635,-37.8243631],[144.9830569,-37.8243871],[144.9830515,-37.8244066],[144.9830501,-37.8244373],[144.9829978,-37.8244595],[144.9829643,-37.8244881],[144.9829281,-37.8245305],[144.982912,-37.8245633],[144.982916,-37.8246131],[144.9829361,-37.824664],[144.9828852,-37.8246873],[144.9828449,-37.8247212],[144.9828153,-37.8247646],[144.9828208,-37.8248028],[144.9828261,-37.8248451],[144.9828503,-37.8248949],[144.9828047,-37.8249299],[144.9827805,-37.8249648],[144.9827671,-37.8250019],[144.9827645,-37.8250411],[144.9827779,-37.8250792],[144.9828154,-37.825129],[144.9827752,-37.825165],[144.982751,-37.8252011],[144.982747,-37.8252403]]]}, "properties": {"osm_id": 60116158, "osm_type": "ways_poly", "leisure": "stadium", "name": "AAMI Park", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.8930347,-37.6269785],[144.8930532,-37.6270287],[144.8930772,-37.6270229],[144.8931949,-37.6269945],[144.8933365,-37.6270147],[144.8933497,-37.6269583],[144.8932001,-37.6269423],[144.8930347,-37.6269785]]]}, "properties": {"osm_id": 527193591, "osm_type": "ways_poly", "leisure": "stadium", "name": "Grandstand", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.0239043,-37.6249551],[145.0240353,-37.6250557],[145.024946,-37.6243217],[145.0248189,-37.6242243],[145.0244591,-37.6245044],[145.0243089,-37.6243939],[145.02414,-37.6245384],[145.0242338,-37.624617],[145.0242151,-37.624634],[145.0242526,-37.6246637],[145.0239043,-37.6249551]]]}, "properties": {"osm_id": 948383529, "osm_type": "ways_poly", "leisure": "stadium", "name": "Epping Soccer Stadium", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9117193,-37.7812546],[144.912442,-37.7820146],[144.9125497,-37.7819506],[144.9125873,-37.78199],[144.9134653,-37.7814674],[144.9127902,-37.7807589],[144.9126932,-37.7806564],[144.911963,-37.7811098],[144.9117193,-37.7812546]]]}, "properties": {"osm_id": 510098082, "osm_type": "ways_poly", "leisure": "stadium", "name": "Main Arena", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.6930198,-37.582576],[144.6930538,-37.5825761],[144.693025,-37.5827155],[144.6930596,-37.5827221],[144.6930346,-37.5829793],[144.6935259,-37.5830078],[144.6935813,-37.5827826],[144.6935583,-37.5827826],[144.6936793,-37.5819821],[144.693606,-37.5819779],[144.6936265,-37.5817531],[144.6935967,-37.5817497],[144.6936023,-37.5817146],[144.6933631,-37.5816844],[144.6931906,-37.5816673],[144.6931841,-37.5816974],[144.6932236,-37.5817064],[144.6931908,-37.5819874],[144.6932537,-37.5819989],[144.6932407,-37.5820941],[144.6930903,-37.5820811],[144.6930198,-37.582576]]]}, "properties": {"osm_id": 904084032, "osm_type": "ways_poly", "leisure": "stadium", "name": "Boardman Stadium", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.2060529,-37.9585932],[145.2063913,-37.9586423],[145.2065963,-37.9586681],[145.2066769,-37.9583046],[145.2061335,-37.9582297],[145.206099,-37.9583897],[145.2060692,-37.9585081],[145.2060529,-37.9585932]]]}, "properties": {"osm_id": 219754665, "osm_type": "ways_poly", "leisure": "stadium", "name": null, "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.1706814,-37.96072],[145.1712652,-37.9607898],[145.1713181,-37.9604874],[145.1715193,-37.9594677],[145.1714463,-37.959459],[145.1711982,-37.9607496],[145.1706874,-37.9606886],[145.1706814,-37.96072]]]}, "properties": {"osm_id": 570665574, "osm_type": "ways_poly", "leisure": "stadium", "name": null, "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.8847667,-37.8004292],[144.8854254,-37.8004858],[144.8853181,-37.8011248],[144.8858096,-37.8011757],[144.8870622,-37.8013092],[144.8872259,-37.8013042],[144.887583,-37.8011158],[144.8876581,-37.8010268],[144.8877006,-37.8008599],[144.8879849,-37.7991242],[144.8876711,-37.799086],[144.8877542,-37.79866],[144.8864365,-37.7985112],[144.8858088,-37.7984301],[144.8857982,-37.7984889],[144.8857229,-37.7989079],[144.8852719,-37.7988573],[144.8852467,-37.7990131],[144.8856866,-37.7990649],[144.8854889,-37.7993348],[144.8855395,-37.799351],[144.885367,-37.7996865],[144.8851251,-37.7996581],[144.8850382,-37.8001571],[144.8848632,-37.8002638],[144.8847667,-37.8004292]]]}, "properties": {"osm_id": 473967150, "osm_type": "ways_poly", "leisure": "stadium", "name": "Whitten Oval", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.8853319,-37.8011239],[144.8857616,-37.8011707],[144.8858871,-37.800451],[144.8856798,-37.8004438],[144.8854549,-37.8004188],[144.8853319,-37.8011239]]]}, "properties": {"osm_id": 313771206, "osm_type": "ways_poly", "leisure": "stadium", "name": "Victoria University Community Sports Stadium", "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9604549,-37.7839378],[144.9605881,-37.7839653],[144.9607198,-37.7841518],[144.9607704,-37.784296],[144.9608276,-37.7844623],[144.9609039,-37.7845492],[144.9618412,-37.7846314],[144.9619552,-37.7846414],[144.9620551,-37.7846766],[144.962202,-37.7847213],[144.9623483,-37.7847658],[144.9624542,-37.7847835],[144.9625494,-37.784784],[144.9626358,-37.7847751],[144.9627281,-37.7847544],[144.9628127,-37.7847206],[144.9628885,-37.7846813],[144.9629576,-37.7846255],[144.9630023,-37.7845805],[144.9630474,-37.7845106],[144.9630822,-37.7844265],[144.9631031,-37.7843416],[144.9631177,-37.7842262],[144.9631637,-37.7838693],[144.9631998,-37.7835371],[144.9632209,-37.7833394],[144.963204,-37.7832647],[144.9631571,-37.7832077],[144.9631713,-37.7831398],[144.9631368,-37.7830858],[144.9630408,-37.7829714],[144.9629329,-37.7829219],[144.9628145,-37.7828766],[144.9626063,-37.7828474],[144.9622126,-37.7828283],[144.9620319,-37.7828144],[144.9619433,-37.7828063],[144.9617291,-37.7827887],[144.9613187,-37.7827658],[144.9611713,-37.7827941],[144.9610884,-37.7828441],[144.9609931,-37.7829052],[144.9609061,-37.7829899],[144.9608354,-37.7830608],[144.9608004,-37.7830411],[144.9607094,-37.7831426],[144.9606312,-37.7832849],[144.9605647,-37.7832775],[144.9605056,-37.783633],[144.9604549,-37.7839378]]]}, "properties": {"osm_id": 41690583, "osm_type": "ways_poly", "leisure": "stadium", "name": "Princes Park", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9909959,-37.8189124],[144.9910567,-37.8189199],[144.9910532,-37.8189373],[144.9910502,-37.8189526],[144.9914395,-37.8190007],[144.9914867,-37.8187619],[144.9914395,-37.8187561],[144.9914578,-37.8186637],[144.9912963,-37.8186438],[144.9912867,-37.8186922],[144.99102,-37.8186593],[144.9910056,-37.818732],[144.9910275,-37.8187528],[144.9909959,-37.8189124]]]}, "properties": {"osm_id": 321367258, "osm_type": "ways_poly", "leisure": "stadium", "name": "Royal Melbourne Tennis Club", "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.1689338,-37.9419489],[145.1698023,-37.9420561],[145.1698667,-37.9417319],[145.1689981,-37.9416246],[145.1689338,-37.9419489]]]}, "properties": {"osm_id": 1165653287, "osm_type": "ways_poly", "leisure": "stadium", "name": "Energy Badminton Centre", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.2834605,-37.8644136],[145.2839522,-37.8644325],[145.2839482,-37.8645052],[145.2843742,-37.8645222],[145.2844006,-37.8639813],[145.2843349,-37.8639798],[145.2843437,-37.8639034],[145.2841364,-37.8639004],[145.2841053,-37.8638727],[145.2840228,-37.8638707],[145.2839844,-37.8638698],[145.283993,-37.8637719],[145.2838668,-37.8637674],[145.2838414,-37.8637436],[145.2837854,-37.8636911],[145.2836232,-37.8636837],[145.2836229,-37.8636976],[145.2835819,-37.8636965],[145.2835753,-37.8638153],[145.283617,-37.8638426],[145.283616,-37.8638715],[145.2834961,-37.8638691],[145.2834605,-37.8644136]]]}, "properties": {"osm_id": 556683240, "osm_type": "ways_poly", "leisure": "stadium", "name": "Knox Basketball Stadium", "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.8485827,-37.71614],[144.8487412,-37.7161536],[144.8487362,-37.7161903],[144.8489156,-37.7162057],[144.8489066,-37.716271],[144.8490552,-37.7162837],[144.849067,-37.7161969],[144.8491647,-37.7162052],[144.8491787,-37.7161033],[144.8492039,-37.7161055],[144.8492091,-37.7160681],[144.8490762,-37.7160567],[144.84907,-37.716102],[144.8489316,-37.7160901],[144.8489411,-37.7160206],[144.8487615,-37.7160053],[144.848752,-37.7160747],[144.8485935,-37.7160612],[144.8485827,-37.71614]]]}, "properties": {"osm_id": 287992845, "osm_type": "ways_poly", "leisure": "stadium", "name": "Keilor Park Soccer Club", "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.1371947,-37.9089806],[145.1372999,-37.9092589],[145.137421,-37.9092314],[145.137376,-37.9091067],[145.1373585,-37.9091108],[145.1373002,-37.9089557],[145.1371947,-37.9089806]]]}, "properties": {"osm_id": 10731394, "osm_type": "ways_poly", "leisure": "stadium", "name": "Hockey Pavillion", "building": "university"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9576686,-37.7907401],[144.9577654,-37.7911241],[144.9582602,-37.7911626],[144.9583069,-37.7907901],[144.9581348,-37.7907766],[144.9579832,-37.7907648],[144.9576686,-37.7907401]]]}, "properties": {"osm_id": 38034484, "osm_type": "ways_poly", "leisure": "stadium", "name": "Parkville Tennis Club", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.1877413,-37.9257695],[145.1877591,-37.9258857],[145.1877963,-37.9259733],[145.1878977,-37.9261114],[145.1880031,-37.9261973],[145.1881385,-37.9262698],[145.1882977,-37.9263063],[145.1884771,-37.9263216],[145.1886418,-37.9263122],[145.1887963,-37.9262919],[145.1889937,-37.9262445],[145.1891568,-37.9261836],[145.1893027,-37.9261091],[145.189483,-37.9259534],[145.1895945,-37.9258315],[145.1896653,-37.9257477],[145.1897201,-37.9256208],[145.1897405,-37.9255404],[145.1897443,-37.9253894],[145.1897209,-37.9252901],[145.189683,-37.925218],[145.1896236,-37.9251471],[145.1895291,-37.9250694],[145.189419,-37.9250124],[145.1892927,-37.9249558],[145.1891475,-37.9249115],[145.1889374,-37.9248773],[145.1887328,-37.9248867],[145.1885347,-37.9249301],[145.1883987,-37.9249766],[145.188288,-37.925026],[145.1881609,-37.9250979],[145.1880427,-37.9251882],[145.187928,-37.9252934],[145.1878478,-37.9254027],[145.1878015,-37.9254929],[145.1877455,-37.9256545],[145.1877413,-37.9257695]]]}, "properties": {"osm_id": 44545853, "osm_type": "ways_poly", "leisure": "stadium", "name": "Waverley Park", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.1908677,-38.1600191],[145.1908753,-38.1600201],[145.1909061,-38.1600237],[145.1909158,-38.1600249],[145.191563,-38.1601022],[145.1916266,-38.1597724],[145.1909315,-38.1596894],[145.1909147,-38.1597763],[145.1908983,-38.1598607],[145.1908812,-38.1599496],[145.1908677,-38.1600191]]]}, "properties": {"osm_id": 383428858, "osm_type": "ways_poly", "leisure": "stadium", "name": null, "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.0305132,-37.8555797],[145.0305733,-37.8556591],[145.0305801,-37.8556559],[145.030591,-37.8556703],[145.0307801,-37.855581],[145.030709,-37.8554872],[145.0305132,-37.8555797]]]}, "properties": {"osm_id": 310637182, "osm_type": "ways_poly", "leisure": "stadium", "name": "Malvern Cricket Club", "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.4175443,-38.0599777],[145.4176731,-38.0600875],[145.417882,-38.0599378],[145.4177804,-38.0598383],[145.4175443,-38.0599777]]]}, "properties": {"osm_id": 331247297, "osm_type": "ways_poly", "leisure": "stadium", "name": null, "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.4159108,-38.0598679],[145.4159805,-38.0599523],[145.4164204,-38.0597538],[145.4164081,-38.0597256],[145.4164526,-38.0597074],[145.4163973,-38.0596517],[145.4163667,-38.0596588],[145.4163437,-38.0596369],[145.4159725,-38.0597876],[145.4159993,-38.0598214],[145.4159108,-38.0598679]]]}, "properties": {"osm_id": 331254235, "osm_type": "ways_poly", "leisure": "stadium", "name": null, "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.1619018,-38.1790106],[145.1625029,-38.179016],[145.1625061,-38.1787939],[145.1621676,-38.1787908],[145.161905,-38.1787885],[145.1619018,-38.1790106]]]}, "properties": {"osm_id": 161545689, "osm_type": "ways_poly", "leisure": "stadium", "name": null, "building": "yes"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[145.4159387,-38.0596749],[145.415951,-38.0597074],[145.4160529,-38.0596841],[145.4160352,-38.0596517],[145.4159387,-38.0596749]]]}, "properties": {"osm_id": 331254278, "osm_type": "ways_poly", "leisure": "stadium", "name": null, "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9673449,-37.7444285],[144.9677556,-37.7446709],[144.9682148,-37.7447111],[144.9681429,-37.7451256],[144.9685274,-37.7451785],[144.968572,-37.744863],[144.9687586,-37.7448795],[144.9692089,-37.7447779],[144.9693329,-37.7439901],[144.9693735,-37.7437369],[144.9693902,-37.7435007],[144.9693624,-37.7433507],[144.9692993,-37.7432057],[144.9692124,-37.7432639],[144.9691296,-37.7431631],[144.9689786,-37.7430264],[144.9689093,-37.7429922],[144.9688596,-37.7429677],[144.9687762,-37.7429323],[144.9687007,-37.7429094],[144.9686676,-37.7428262],[144.9682344,-37.7429051],[144.9682467,-37.7429419],[144.9681062,-37.7429749],[144.9678793,-37.7430481],[144.967498,-37.7430245],[144.9673449,-37.7444285]]]}, "properties": {"osm_id": 27828128, "osm_type": "ways_poly", "leisure": "stadium", "name": "Coburg City Oval", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.6400028,-37.8994521],[144.6401286,-37.8995168],[144.6400764,-37.8995834],[144.6404371,-37.8997654],[144.6404934,-37.8996963],[144.6408722,-37.8999297],[144.6410226,-37.8997242],[144.6409866,-37.8997053],[144.6410071,-37.8996799],[144.6410377,-37.8996944],[144.6411803,-37.8995279],[144.6410639,-37.8994681],[144.6411166,-37.8994065],[144.6408739,-37.8992699],[144.6409126,-37.8992269],[144.6412817,-37.8994239],[144.6413951,-37.8992274],[144.6413562,-37.8992066],[144.6413739,-37.8991835],[144.6414058,-37.8992006],[144.6416548,-37.898891],[144.6416217,-37.8988736],[144.6416429,-37.8988476],[144.6416781,-37.8988643],[144.6418672,-37.8986674],[144.6413742,-37.8984519],[144.6411231,-37.8982747],[144.6409557,-37.8984816],[144.6409232,-37.8984652],[144.6409316,-37.898455],[144.6404428,-37.8982083],[144.6402998,-37.8983877],[144.6403466,-37.8984133],[144.6402721,-37.8985015],[144.6406259,-37.8986814],[144.6403974,-37.8989591],[144.6403447,-37.8989344],[144.6402492,-37.8990611],[144.6402956,-37.8990867],[144.6400028,-37.8994521]]]}, "properties": {"osm_id": 1160787750, "osm_type": "ways_poly", "leisure": "stadium", "name": "Eagle Stadium", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9498432,-37.6823513],[144.9498623,-37.6828241],[144.9498576,-37.682899],[144.949948,-37.682928],[144.9515748,-37.683054],[144.9515292,-37.6834892],[144.9542097,-37.6837044],[144.9539681,-37.6822356],[144.9530402,-37.6811994],[144.9514767,-37.6811994],[144.951483,-37.6823211],[144.9498432,-37.6823513]]]}, "properties": {"osm_id": 241578587, "osm_type": "ways_poly", "leisure": "stadium", "name": "The Meadows", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9766713,-37.8209053],[144.9766774,-37.8209323],[144.9766881,-37.8209583],[144.9767089,-37.8209853],[144.9767277,-37.8210001],[144.9767692,-37.8210245],[144.9767961,-37.8210351],[144.9768303,-37.8210425],[144.9770173,-37.8210648],[144.9770536,-37.8210658],[144.9770931,-37.8210595],[144.9771293,-37.8210489],[144.9771548,-37.8210367],[144.9771836,-37.821015],[144.9772144,-37.8209829],[144.9772826,-37.8206118],[144.9772783,-37.820587],[144.9772668,-37.8205616],[144.9772473,-37.820534],[144.9772225,-37.8205134],[144.9771924,-37.8204943],[144.9771608,-37.8204832],[144.9771246,-37.8204768],[144.9769858,-37.8204609],[144.9769375,-37.8204553],[144.9769087,-37.8204535],[144.9768819,-37.8204562],[144.9768651,-37.8204588],[144.9768336,-37.8204678],[144.9768138,-37.8204757],[144.9767981,-37.8204837],[144.9767828,-37.8204937],[144.9767647,-37.8205085],[144.9767498,-37.8205277],[144.9767411,-37.820542],[144.9767309,-37.8205622],[144.9767243,-37.8205838],[144.9766727,-37.8208751],[144.9766713,-37.8209053]],[[144.97679,-37.8209069],[144.9767907,-37.8208847],[144.9768061,-37.8207888],[144.9768383,-37.8205955],[144.9768484,-37.8205764],[144.9768651,-37.8205616],[144.9768886,-37.8205526],[144.9769134,-37.8205499],[144.9770978,-37.8205695],[144.9771213,-37.8205753],[144.9771414,-37.8205865],[144.9771535,-37.8205986],[144.9771608,-37.8206188],[144.9771615,-37.8206468],[144.9771132,-37.8209165],[144.9771065,-37.8209355],[144.9770945,-37.8209525],[144.977077,-37.8209625],[144.9770515,-37.8209694],[144.9770294,-37.8209694],[144.9768276,-37.8209466],[144.9767994,-37.8209297],[144.97679,-37.8209069]]]}, "properties": {"osm_id": 1718902, "osm_type": "relations", "leisure": "stadium", "name": "1573 Arena", "building": "stadium"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9638979,-37.8403922],[144.9639218,-37.8405378],[144.9639631,-37.8406265],[144.9642318,-37.8409224],[144.9644218,-37.8410365],[144.9645616,-37.8411233],[144.9650712,-37.8412871],[144.9651431,-37.8412947],[144.9653974,-37.841275],[144.9654135,-37.8412735],[144.9654147,-37.8412914],[144.9654499,-37.84129],[144.9655183,-37.8412805],[144.965673,-37.8412336],[144.9656819,-37.8412128],[144.9659193,-37.8411418],[144.9660408,-37.8411481],[144.9661324,-37.8411129],[144.9662624,-37.8410327],[144.9663692,-37.8409421],[144.9664301,-37.8408775],[144.9664668,-37.8408327],[144.966495,-37.8407879],[144.9665191,-37.8407304],[144.9664829,-37.8406169],[144.9664907,-37.8405244],[144.9664921,-37.840405],[144.9664756,-37.8402712],[144.9664398,-37.8401493],[144.9663933,-37.8400464],[144.9663242,-37.8399419],[144.9664153,-37.8398164],[144.9663756,-37.8397233],[144.9662968,-37.8394975],[144.9662287,-37.8393845],[144.9662136,-37.839317],[144.9662109,-37.8391909],[144.9662197,-37.8391176],[144.9662398,-37.8390821],[144.9661231,-37.8390225],[144.9657456,-37.8389246],[144.9657094,-37.8389198],[144.9656758,-37.838923],[144.9654849,-37.8389934],[144.9653837,-37.8390535],[144.9652547,-37.83913],[144.9652266,-37.8391533],[144.9652091,-37.8391798],[144.9651036,-37.8394042],[144.9650482,-37.8395138],[144.9649966,-37.839497],[144.9650026,-37.8394827],[144.964905,-37.8394501],[144.9649062,-37.8394995],[144.9647163,-37.8395171],[144.9645487,-37.8395626],[144.964433,-37.839611],[144.9643271,-37.8396892],[144.9642362,-37.8397666],[144.9641805,-37.8398264],[144.9641255,-37.8398958],[144.9641175,-37.8399093],[144.964107,-37.8399268],[144.9640789,-37.8400454],[144.9640862,-37.8401374],[144.9639076,-37.8401412],[144.9639196,-37.8403903],[144.9638979,-37.8403922]]]}, "properties": {"osm_id": 15400771, "osm_type": "relations", "leisure": "stadium", "name": "Lakeside Stadium", "building": null}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.980312,-37.8220513],[144.9803167,-37.8221022],[144.9803388,-37.8221488],[144.9803744,-37.8221944],[144.9804106,-37.8222182],[144.9804662,-37.8222468],[144.9805081,-37.8222614],[144.9805561,-37.822269],[144.9806613,-37.8222828],[144.9807385,-37.8222908],[144.9808062,-37.8222918],[144.980896,-37.8222717],[144.9809564,-37.8222426],[144.9810027,-37.8222034],[144.9810281,-37.8221689],[144.9810489,-37.8221345],[144.9810597,-37.8220815],[144.9810764,-37.8219862],[144.9811026,-37.8218458],[144.9811126,-37.8217833],[144.9810959,-37.8217092],[144.9810623,-37.821644],[144.9809859,-37.8215953],[144.9809054,-37.8215672],[144.9808431,-37.8215577],[144.980662,-37.8215354],[144.9805544,-37.821545],[144.9804622,-37.8215873],[144.9804139,-37.8216308],[144.9803817,-37.821689],[144.980363,-37.8217568],[144.9803469,-37.8218289],[144.9803328,-37.8219062],[144.9803187,-37.8219793],[144.980312,-37.8220513]],[[144.9805259,-37.822037],[144.9805326,-37.8219894],[144.9805735,-37.8217849],[144.9805869,-37.8217304],[144.9806104,-37.8217105],[144.9806359,-37.8216986],[144.9806848,-37.8216922],[144.9808206,-37.8217065],[144.9808585,-37.8217203],[144.9808833,-37.8217394],[144.9808934,-37.8217563],[144.9809034,-37.8217817],[144.9808947,-37.8218231],[144.9808712,-37.8219634],[144.9808511,-37.8220762],[144.980837,-37.822099],[144.9807961,-37.8221191],[144.9807472,-37.8221202],[144.9806131,-37.8221054],[144.9805608,-37.8220943],[144.9805346,-37.8220704],[144.9805259,-37.822037]]]}, "properties": {"osm_id": 13671114, "osm_type": "relations", "leisure": "stadium", "name": "Kia Arena", "building": "stadium"}},{"type": "Feature", "geometry": {"type":"Polygon","coordinates":[[[144.9778709,-37.8203772],[144.9778769,-37.8204048],[144.9778883,-37.8204334],[144.9779085,-37.8204604],[144.9779313,-37.82048],[144.9779688,-37.8205022],[144.9779929,-37.8205118],[144.9780325,-37.8205202],[144.9782162,-37.8205414],[144.9782558,-37.8205414],[144.978292,-37.8205361],[144.9783309,-37.8205255],[144.9783557,-37.8205118],[144.9783879,-37.8204906],[144.9784087,-37.8204673],[144.9784241,-37.8204403],[144.9784315,-37.820409],[144.9784845,-37.820124],[144.9784871,-37.8200938],[144.9784831,-37.8200637],[144.9784697,-37.8200366],[144.9784509,-37.8200107],[144.9784254,-37.81999],[144.9783939,-37.8199699],[144.9783604,-37.8199572],[144.9783269,-37.8199492],[144.9781431,-37.8199286],[144.9781049,-37.8199275],[144.9780721,-37.8199307],[144.9780312,-37.8199418],[144.9779996,-37.8199582],[144.9779728,-37.8199763],[144.9779487,-37.8200017],[144.9779319,-37.8200303],[144.9779252,-37.8200568],[144.9778722,-37.8203449],[144.9778709,-37.8203772]],[[144.9779896,-37.820364],[144.9780426,-37.8200748],[144.978054,-37.8200541],[144.9780721,-37.8200377],[144.9780962,-37.8200292],[144.9781236,-37.8200275],[144.9781725,-37.820033],[144.9783054,-37.8200488],[144.9783289,-37.8200536],[144.9783457,-37.8200631],[144.9783571,-37.8200758],[144.9783638,-37.8200912],[144.9783644,-37.8201103],[144.9783141,-37.8203963],[144.9783074,-37.8204148],[144.9782927,-37.8204313],[144.9782739,-37.8204413],[144.9782558,-37.8204477],[144.978237,-37.8204487],[144.9780566,-37.820427],[144.9780332,-37.8204228],[144.9780178,-37.8204164],[144.9780023,-37.8204016],[144.9779909,-37.8203852],[144.9779896,-37.820364]]]}, "properties": {"osm_id": 1718900, "osm_type": "relations", "leisure": "stadium", "name": "ANZ Arena", "building": "stadium"}}]};
+
+    // Enrichment Logic (Mocking Data for visual completeness)
+    const famousStadiums = {
+        "Melbourne Cricket Ground": { capacity: 100024, type: "cricket", year: 1853, address: "Brunton Ave, Richmond VIC 3002", rank: 1, link: "https://www.mcg.org.au/" },
+        "Marvel Stadium": { capacity: 53359, type: "multi-purpose", year: 2000, address: "740 Bourke St, Docklands VIC 3008", rank: 2, link: "https://marvelstadium.com.au/" },
+        "Rod Laver Arena": { capacity: 14820, type: "multi-purpose", year: 1988, address: "200 Batman Ave, Melbourne VIC 3004", rank: 4, link: "https://rodlaverarena.com.au/" },
+        "AAMI Park": { capacity: 30050, type: "football", year: 2010, address: "Olympic Blvd, Melbourne VIC 3000", rank: 3, link: "https://aamipark.com.au/" },
+        "John Cain Arena": { capacity: 10500, type: "multi-purpose", year: 2000, address: "Olympic Blvd, Melbourne VIC 3004", rank: 5, link: "https://johncainarena.com.au/" },
+        "Margaret Court Arena": { capacity: 7500, type: "multi-purpose", year: 1987, address: "Olympic Blvd, Melbourne VIC 3000", rank: 6, link: "https://margaretcourtarena.com.au/" }
+    };
+
+    const mockAddresses = ["Main St, Melbourne", "Park Ave, Victoria", "Sports Rd, Melbourne", "Olympic Way, VIC"];
+    const mockTypes = ["football", "cricket", "multi-purpose"];
+
+    function enrichData(featureCollection) {
+        let currentRank = 7;
+        featureCollection.features.forEach((feature, index) => {
+            const props = feature.properties;
+            const name = props.name || `Stadium ${props.osm_id}`;
+            props.name = name; // Ensure it has a name
+
+            if (famousStadiums[name]) {
+                Object.assign(props, famousStadiums[name]);
+                props.isHighlight = true;
+            } else {
+                // Generate mock data
+                props.capacity = Math.floor(Math.random() * 8000) + 1000;
+                props.type = mockTypes[Math.floor(Math.random() * mockTypes.length)];
+                props.year = Math.floor(Math.random() * (2020 - 1950 + 1)) + 1950;
+                props.address = `${Math.floor(Math.random()*100)+1} ${mockAddresses[Math.floor(Math.random()*mockAddresses.length)]}`;
+                props.rank = currentRank++;
+                props.link = `https://www.google.com/search?q=${encodeURIComponent(name+' Melbourne')}`;
+                props.isHighlight = false;
+            }
+        });
+        return featureCollection;
+    }
+
+    const geoData = enrichData(rawGeoJSON);
+    
+    // --------------------------------------------------------
+    // 2. MAP INITIALIZATION
+    // --------------------------------------------------------
+    const map = L.map('map', {
+        zoomControl: false // Move to bottom right
+    }).setView([-37.8136, 144.9631], 12);
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    // Layers
+    const standardLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap contributors & CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19
+    });
+
+    const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+    });
+
+    standardLayer.addTo(map);
+
+    let isSatellite = false;
+    document.getElementById('layerToggle').addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        if (isSatellite) {
+            map.removeLayer(satelliteLayer);
+            standardLayer.addTo(map);
+            btn.classList.remove('active');
+        } else {
+            map.removeLayer(standardLayer);
+            satelliteLayer.addTo(map);
+            btn.classList.add('active');
+        }
+        isSatellite = !isSatellite;
+    });
+
+    // --------------------------------------------------------
+    // 3. RENDERING DATA ON MAP
+    // --------------------------------------------------------
+    let geoJsonLayer;
+    const markers = {}; // store reference to layers by id
+
+    function getColor(type) {
+        switch(type) {
+            case 'football': return '#3b82f6'; // blue
+            case 'cricket': return '#10b981'; // green
+            case 'multi-purpose': return '#f59e0b'; // amber
+            default: return '#64748b'; // slate
+        }
+    }
+
+    function renderMap(data) {
+        if (geoJsonLayer) map.removeLayer(geoJsonLayer);
+        
+        geoJsonLayer = L.geoJSON(data, {
+            style: function(feature) {
+                return {
+                    color: getColor(feature.properties.type),
+                    weight: 2,
+                    opacity: 0.8,
+                    fillOpacity: 0.4
+                };
+            },
+            onEachFeature: function(feature, layer) {
+                markers[feature.properties.osm_id] = layer;
+                
+                layer.on('mouseover', function(e) {
+                    this.setStyle({ fillOpacity: 0.7, weight: 3 });
+                });
+                layer.on('mouseout', function(e) {
+                    geoJsonLayer.resetStyle(this);
+                });
+                layer.on('click', function(e) {
+                    openModal(feature.properties);
+                    L.DomEvent.stopPropagation(e);
+                });
+                
+                layer.bindTooltip(`<strong>${feature.properties.name}</strong><br>${feature.properties.type}`);
+            }
+        }).addTo(map);
+        
+        // Fit bounds if data exists
+        if(data.features.length > 0) {
+            map.fitBounds(geoJsonLayer.getBounds());
+        }
+    }
+
+    renderMap(geoData);
+
+    // --------------------------------------------------------
+    // 4. UI LOGIC & DASHBOARD
+    // --------------------------------------------------------
+
+    // Calculate Stats
+    function updateDashboard(features) {
+        const total = features.length;
+        document.getElementById('totalStadiums').textContent = total;
+        
+        if(total > 0) {
+            const totalCap = features.reduce((sum, f) => sum + f.properties.capacity, 0);
+            document.getElementById('avgCapacity').textContent = Math.round(totalCap / total).toLocaleString();
+        } else {
+            document.getElementById('avgCapacity').textContent = 0;
+        }
+
+        // Top 5 Chart
+        const sorted = [...features].sort((a,b) => b.properties.capacity - a.properties.capacity).slice(0, 5);
+        const maxCap = sorted.length > 0 ? sorted[0].properties.capacity : 1;
+        
+        const chartContainer = document.getElementById('chartBars');
+        chartContainer.innerHTML = '';
+        
+        sorted.forEach(f => {
+            const p = f.properties;
+            const pct = (p.capacity / maxCap) * 100;
+            
+            const html = `
+                <div class="bar-wrapper">
+                    <div class="bar-label">
+                        <span class="bar-label-name">${p.name}</span>
+                        <span class="bar-label-value">${p.capacity.toLocaleString()}</span>
+                    </div>
+                    <div class="bar-track">
+                        <div class="bar-fill" style="width: 0%"></div>
+                    </div>
+                </div>
+            `;
+            chartContainer.insertAdjacentHTML('beforeend', html);
+        });
+        
+        // Animate bars
+        setTimeout(() => {
+            const fills = chartContainer.querySelectorAll('.bar-fill');
+            sorted.forEach((f, i) => {
+                fills[i].style.width = `${(f.properties.capacity / maxCap) * 100}%`;
+            });
+        }, 50);
+
+        // Update List
+        const listContainer = document.getElementById('stadiumList');
+        listContainer.innerHTML = '';
+        
+        features.forEach(f => {
+            const p = f.properties;
+            const typeClass = p.type === 'multi-purpose' ? 'multi' : p.type;
+            const highlightCls = p.isHighlight ? 'highlight' : '';
+            
+            const item = document.createElement('div');
+            item.className = `stadium-item ${highlightCls}`;
+            item.innerHTML = `
+                <div class="stadium-name">${p.name}</div>
+                <div class="stadium-meta">
+                    <span class="badge ${typeClass}">${p.type}</span>
+                    <span>Cap: ${p.capacity.toLocaleString()}</span>
+                </div>
+            `;
+            
+            item.addEventListener('click', () => {
+                const layer = markers[p.osm_id];
+                if(layer) {
+                    map.fitBounds(layer.getBounds(), { padding: [50, 50], maxZoom: 15 });
+                    openModal(p);
+                }
+                
+                // On mobile, maybe close sidebar
+                if(window.innerWidth < 768) {
+                    document.getElementById('sidebar').classList.add('collapsed');
+                }
+            });
+            listContainer.appendChild(item);
+        });
+    }
+
+    updateDashboard(geoData.features);
+
+    // Search Feature
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+        const val = e.target.value.toLowerCase();
+        const filtered = geoData.features.filter(f => {
+            const p = f.properties;
+            return p.name.toLowerCase().includes(val) || p.type.toLowerCase().includes(val);
+        });
+        
+        const filteredData = { type: 'FeatureCollection', features: filtered };
+        renderMap(filteredData);
+        updateDashboard(filtered);
+    });
+
+    // --------------------------------------------------------
+    // 5. INTERACTIONS (Modal, Sidebar, Radius)
+    // --------------------------------------------------------
+    
+    // Sidebar Toggle
+    document.getElementById('sidebarToggle').addEventListener('click', () => {
+        const sidebar = document.getElementById('sidebar');
+        sidebar.classList.toggle('collapsed');
+        const icon = sidebar.classList.contains('collapsed') 
+            ? '<polyline points="9 18 15 12 9 6"></polyline>' 
+            : '<polyline points="15 18 9 12 15 6"></polyline>';
+        document.getElementById('sidebarToggle').innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>`;
+    });
+
+    // Theme Toggle
+    const themeBtn = document.getElementById('themeToggle');
+    const htmlEl = document.documentElement;
+    
+    function updateThemeIcon() {
+        const isDark = htmlEl.getAttribute('data-theme') === 'dark';
+        themeBtn.innerHTML = isDark 
+            ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>'
+            : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+    }
+    updateThemeIcon();
+
+    themeBtn.addEventListener('click', () => {
+        const current = htmlEl.getAttribute('data-theme');
+        const next = current === 'dark' ? 'light' : 'dark';
+        htmlEl.setAttribute('data-theme', next);
+        updateThemeIcon();
+    });
+
+    // Modal Details
+    const modal = document.getElementById('modal');
+    document.getElementById('modalClose').addEventListener('click', () => {
+        modal.classList.remove('show');
+    });
+    
+    // Close on click outside
+    modal.addEventListener('click', (e) => {
+        if(e.target === modal) modal.classList.remove('show');
+    });
+
+    function openModal(props) {
+        document.getElementById('modalTitle').textContent = props.name;
+        document.getElementById('modalCapacity').textContent = props.capacity.toLocaleString();
+        document.getElementById('modalYear').textContent = props.year;
+        document.getElementById('modalAddress').textContent = props.address;
+        document.getElementById('modalRank').textContent = `#${props.rank}`;
+        
+        const badge = document.getElementById('modalBadge');
+        badge.textContent = props.type;
+        badge.className = `badge ${props.type === 'multi-purpose' ? 'multi' : props.type}`;
+        
+        document.getElementById('modalLink').href = props.link;
+        modal.classList.add('show');
+    }
+
+    // Radius Tool
+    let radiusMode = false;
+    let radiusCircle = null;
+    let radiusCenter = null;
+    
+    const radiusBtn = document.getElementById('radiusToggle');
+    const radiusPanel = document.getElementById('radiusPanel');
+    const radiusSlider = document.getElementById('radiusSlider');
+    const radiusVal = document.getElementById('radiusVal');
+
+    radiusBtn.addEventListener('click', () => {
+        radiusMode = !radiusMode;
+        if(radiusMode) {
+            radiusBtn.classList.add('active');
+            radiusPanel.classList.add('show');
+            document.getElementById('map').style.cursor = 'crosshair';
+        } else {
+            radiusBtn.classList.remove('active');
+            radiusPanel.classList.remove('show');
+            document.getElementById('map').style.cursor = '';
+            if(radiusCircle) {
+                map.removeLayer(radiusCircle);
+                radiusCircle = null;
+            }
+            // Reset filters
+            document.getElementById('searchInput').value = '';
+            renderMap(geoData);
+            updateDashboard(geoData.features);
+        }
+    });
+
+    radiusSlider.addEventListener('input', (e) => {
+        const km = e.target.value;
+        radiusVal.textContent = km;
+        if(radiusCircle && radiusCenter) {
+            radiusCircle.setRadius(km * 1000);
+            filterByRadius(radiusCenter, km);
+        }
+    });
+
+    map.on('click', (e) => {
+        if(!radiusMode) return;
+        radiusCenter = e.latlng;
+        const km = parseFloat(radiusSlider.value);
+        
+        if(radiusCircle) {
+            radiusCircle.setLatLng(radiusCenter);
+            radiusCircle.setRadius(km * 1000);
+        } else {
+            radiusCircle = L.circle(radiusCenter, {
+                radius: km * 1000,
+                color: 'var(--primary)',
+                fillColor: 'var(--primary)',
+                fillOpacity: 0.1,
+                weight: 2
+            }).addTo(map);
+        }
+        
+        filterByRadius(radiusCenter, km);
+    });
+
+    // Haversine formula for distance
+    function getDistance(lat1, lon1, lat2, lon2) {
+        const R = 6371; // km
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                  Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                  Math.sin(dLon/2) * Math.sin(dLon/2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        return R * c;
+    }
+
+    function filterByRadius(center, radiusKm) {
+        const filtered = geoData.features.filter(f => {
+            // Use the first coordinate of the first polygon ring for simplicity as the center point
+            const coords = f.geometry.coordinates[0][0];
+            const dist = getDistance(center.lat, center.lng, coords[1], coords[0]);
+            return dist <= radiusKm;
+        });
+        
+        const filteredData = { type: 'FeatureCollection', features: filtered };
+        renderMap(filteredData);
+        updateDashboard(filtered);
+    }
+
+</script>
+</body>
+</html>
